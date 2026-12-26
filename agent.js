@@ -1,0 +1,79 @@
+import {stores,normalize} from './commerce.js'
+import dishes from './data/dishes.json' with {type:'json'}
+const words=[...new Set(dishes.flatMap(d=>d.name.toLowerCase().split(/[^a-z]+/)))].filter(w=>w.length>2&&!['veg','regular','special','large','combo'].includes(w))
+const cuisines=[...new Set(stores.map(r=>r.cuisine))]
+const numbers={one:1,two:2,three:3,four:4,five:5,do:2,ek:1}
+export function respond(u,input,call){
+ const t=input.toLowerCase().trim().replace(/[.!?]+$/,'').replace('biryanis','biryani').replace('teekha','spicy').replace('tikha','spicy').replace('meetha','dessert')
+ const cart=call('view_cart'),last=cart.items.at(-1)
+ function review(){
+  const v=call('preview_order')
+  u.ask={id:v.confirmation_id,again:false}
+  return v.items.map(i=>i.quantity+' × '+i.name+' · ₹'+i.price*i.quantity).join('\n')+'\nFrom '+v.items[0].restaurant+' to '+v.address+' · '+v.eta_minutes+' min\nTotal ₹'+v.total+'. Place this order? Reply “yes” to confirm.'
+ }
+ if(/^(yes|yes please|haan|ha|confirm|yes confirm)$/.test(t)){
+  if(!u.ask||u.ask.id!==u.pending?.confirmation_id)return last?review():'What would you like to order?'
+  if(u.pending.requires_extra_confirmation&&!u.ask.again){
+   u.ask.again=true
+   return '₹'+cart.total+' is above ₹2,000. Please say “yes” again to approve this amount.'
+  }
+  const o=call('place_order',{confirmation_id:u.ask.id,extra_confirmed:u.ask.again})
+  return 'Order placed for ₹'+o.total+'. I’ll post updates here.'
+ }
+ u.ask=null
+ if(/^(no|nope|nahi|stop)$/.test(t)){u.pending=null;return 'Checkout stopped. Your cart is unchanged.'}
+ if(/\b(track|status|where is)\b/.test(t))return 'Latest order · '+call('track_order').status.replaceAll('_',' ')
+ if(/cancel.*order/.test(t)){call('cancel_order',{order_id:call('track_order').order_id});return 'Order cancelled.'}
+ if(/^(checkout|check out|preview|order|place order|view cart|cart)$/.test(t))return last?review():'What should I add first?'
+ if(/clear cart|empty cart/.test(t)){
+  for(const i of cart.items)call('add_to_cart',{dish_id:i.id,quantity:0})
+  return 'Cart cleared.'
+ }
+ if(/usual|reorder|repeat my/.test(t)){
+  const o=u.orders.find(o=>o.status!=='CANCELLED')
+  if(!o||last)return last?'Clear your cart before reordering? Type “clear cart” to start fresh.':'What would you like for your first order?'
+  for(const i of o.items)call('add_to_cart',{dish_id:i.id,quantity:i.quantity})
+  return review()
+ }
+ const tokens=t.split(/[^a-z0-9]+/)
+ const target=cart.items.find(i=>words.some(w=>tokens.includes(w)&&i.name.toLowerCase().split(' ').includes(w)))||last
+ const count=t.match(/\b(?:make (?:it|that)|for|order|add|get me|set to)\s+(\d+|one|two|three|four|five)\b|^(\d+|one|two|three|four|five|do|ek)\b/)
+ const amount=count?.[1]||count?.[2]
+ const quantity=numbers[amount]||Number(amount)||1
+ if(/make (it|that)|^set to|^remove\b/.test(t)&&!/less spicy/.test(t)){
+  if(!target||(!amount&&!t.startsWith('remove')))return 'Which dish and quantity did you mean?'
+  const next=call('add_to_cart',{dish_id:target.id,quantity:t.startsWith('remove')?0:quantity,mode:'set'})
+  return next.total?review():'Your cart is empty.'
+ }
+ const swap=/swap|replace|less spicy|milder/.test(t)
+ if(swap&&!target)return 'Which dish would you like to change?'
+ const n=swap&&!amount?target.quantity:quantity
+ const limit=Number(t.match(/(?:under|below|within|budget(?: of)?|up to|max)\s*(?:rs\.?|₹)?\s*(\d+)/)?.[1]||t.match(/(\d+)\s*(?:ke andar|se kam)/)?.[1]||u.p.budget)
+ const available=Math.min(limit,u.p.budget)-cart.total+(swap?target.quantity*target.price:0)
+ const filter={max_price:Math.max(0,Math.floor(available/n))}
+ const eta=t.match(/(\d+)\s*min/)
+ if(eta)filter.max_eta=+eta[1]
+ if(/less spicy|milder/.test(t))filter.max_spice=target.spice_level-1
+ else if(/mild|not spicy|low spice/.test(t))filter.max_spice=2
+ else if(/spicy/.test(t))filter.min_spice=4
+ if(/jain/.test(t))filter.diet='jain'
+ else if(/\bveg(etarian)?\b/.test(t)&&!/non[ -]?veg/.test(t))filter.diet='veg'
+ const exclusions=[...t.matchAll(/(?:no |without |allergic to |avoid )?(tree[ _-]nuts?|nuts?|peanuts?|soy|dairy|milk|gluten|eggs?|shellfish)(?:[ -]free)?\b/g)].filter(m=>m[0]!==m[1]).map(m=>normalize(m[1]))
+ filter.exclude_allergens=exclusions
+ const source=stores.find(r=>t.includes(r.name.toLowerCase()))
+ if(!source&&/\bfrom .+ \d+\b/.test(t))return 'I can’t find that restaurant. Which other kitchen should I try?'
+ const cuisine=cuisines.find(c=>t.includes(c.toLowerCase())&&c!=='Biryani')||(/dessert|sweet/.test(t)?'Desserts':null)
+ if(cuisine)filter.cuisine=cuisine
+ const search=swap?(t.split(/ with | for | to /)[1]||''):t
+ const terms=words.filter(w=>search.split(/[^a-z]+/).includes(w)&&!exclusions.includes(w))
+ if(!terms.length&&!source&&!cuisine&&!swap&&!/meal|lunch|dinner|breakfast|food|spicy|mild|suggest|recommend|khana|under|jain/.test(t))return 'What are you craving — something spicy, a light meal or dessert?'
+ if(terms.length)filter.query=terms[0]
+ const matches=call('search_restaurants',filter).restaurants
+ const candidates=matches.filter(r=>(!source||source.id===r.id)&&(!last||swap&&cart.items.length===1||last.restaurant_id===r.id)).flatMap(r=>r.dishes)
+ .filter(d=>terms.every(w=>d.name.toLowerCase().includes(w))&&(!swap||d.id!==target.id)&&(!/non[ -]?veg/.test(t)||d.veg_type==='nonveg'))
+ const score=d=>d.rating-d.eta_minutes/100+(/light|breakfast/.test(t)&&/idli|upma|salad|sprout|khichdi/i.test(d.name)?3:0)
+ const best=candidates.sort((a,b)=>score(b)-score(a))[0]
+ if(!best)return (n>1?'For '+n+' portions, I can spend ₹'+Math.max(0,filter.max_price)+' each. ':'')+'No matching dish fits your city, cart, budget and food restrictions. '+(n>1?'Orders above ₹2,000 need a second yes. ':'')+'Would you like to try a different dish?'
+ call('add_to_cart',{dish_id:best.id,quantity:n,...(swap?{replace_dish_id:target.id}:{})})
+ return review()
+}
