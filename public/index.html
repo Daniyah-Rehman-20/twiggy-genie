@@ -18,7 +18,7 @@
       <section>
         <div class="row top">
           <strong>✦ &nbsp; Genie chat</strong
-          ><button id="speaker">Sound off</button
+          ><button id="speaker">Sound on</button
           ><button id="reset">＋ New chat</button>
         </div>
         <div id="feed" aria-live="polite">
@@ -95,6 +95,14 @@
             </div>
           </div>
         </div>
+        <div class="voicebar">
+          <span id="voiceStatus" role="status"
+            >Tap the mic to order by voice.</span
+          ><button id="replay" hidden>Replay</button
+          ><label
+            >Upload audio<input type="file" accept="audio/*" id="recording"
+          /></label>
+        </div>
         <form id="composer">
           <button
             type="button"
@@ -120,7 +128,10 @@
             autocomplete="off"
           /><button id="send" aria-label="Send">↑</button>
         </form>
-        <small>You'll review every order before it's placed.</small>
+        <small
+          >Voice clips go to this server for transcription. Review before
+          checkout.</small
+        >
       </section>
       <aside>
         <article>

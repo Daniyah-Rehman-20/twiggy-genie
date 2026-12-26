@@ -9,19 +9,34 @@ const words = [
 )
 const cuisines = [...new Set(stores.map((r) => r.cuisine))]
 const numbers = { one: 1, two: 2, three: 3, four: 4, five: 5, do: 2, ek: 1 }
-export function respond(u, input, call) {
+export async function respond(u, input, call) {
   const t = input
     .toLowerCase()
     .trim()
     .replace(/[.!?]+$/, '')
-    .replace('biryanis', 'biryani')
+    .replace(/\b(?:dosas|dosa's|dossa|dosha)\b/g, 'dosa')
+    .replace(/\b(?:panneer|panir|pioneer)\b/g, 'paneer')
+    .replace(/\b(?:biryani[s]?|biriyani|briyani)\b/g, 'biryani')
+    .replace(
+      /\b(one|two|three|four|five|six|seven|eight|nine) hundred\b/g,
+      (_, w) =>
+        String(
+          ('one two three four five six seven eight nine'
+            .split(' ')
+            .indexOf(w) +
+            1) *
+            100,
+        ),
+    )
+    .replace(/\bthirty minutes\b/g, '30 minutes')
+    .replace(/^make (it|that) (to|too)$/, 'make it two')
     .replace('teekha', 'spicy')
     .replace('tikha', 'spicy')
     .replace('meetha', 'dessert')
-  const cart = call('view_cart'),
+  const cart = await call('view_cart'),
     last = cart.items.at(-1)
-  function review() {
-    const v = call('preview_order')
+  async function review() {
+    const v = await call('preview_order')
     u.ask = { id: v.confirmation_id, again: false }
     return (
       v.items
@@ -49,7 +64,7 @@ export function respond(u, input, call) {
         ' is above ₹2,000. Please say “yes” again to approve this amount.'
       )
     }
-    const o = call('place_order', {
+    const o = await call('place_order', {
       confirmation_id: u.ask.id,
       extra_confirmed: u.ask.again,
     })
@@ -61,16 +76,21 @@ export function respond(u, input, call) {
     return 'Checkout stopped. Your cart is unchanged.'
   }
   if (/\b(track|status|where is)\b/.test(t))
-    return 'Latest order · ' + call('track_order').status.replaceAll('_', ' ')
+    return (
+      'Latest order · ' +
+      (await call('track_order')).status.replaceAll('_', ' ')
+    )
   if (/cancel.*order/.test(t)) {
-    call('cancel_order', { order_id: call('track_order').order_id })
+    await call('cancel_order', {
+      order_id: (await call('track_order')).order_id,
+    })
     return 'Order cancelled.'
   }
   if (/^(checkout|check out|preview|order|place order|view cart|cart)$/.test(t))
     return last ? review() : 'What should I add first?'
   if (/clear cart|empty cart/.test(t)) {
     for (const i of cart.items)
-      call('add_to_cart', { dish_id: i.id, quantity: 0 })
+      await call('add_to_cart', { dish_id: i.id, quantity: 0 })
     return 'Cart cleared.'
   }
   if (/usual|reorder|repeat my/.test(t)) {
@@ -80,7 +100,7 @@ export function respond(u, input, call) {
         ? 'Clear your cart before reordering? Type “clear cart” to start fresh.'
         : 'What would you like for your first order?'
     for (const i of o.items)
-      call('add_to_cart', { dish_id: i.id, quantity: i.quantity })
+      await call('add_to_cart', { dish_id: i.id, quantity: i.quantity })
     return review()
   }
   const tokens = t.split(/[^a-z0-9]+/)
@@ -99,7 +119,7 @@ export function respond(u, input, call) {
   if (/make (it|that)|^set to|^remove\b/.test(t) && !/less spicy/.test(t)) {
     if (!target || (!amount && !t.startsWith('remove')))
       return 'Which dish and quantity did you mean?'
-    const next = call('add_to_cart', {
+    const next = await call('add_to_cart', {
       dish_id: target.id,
       quantity: t.startsWith('remove') ? 0 : quantity,
       mode: 'set',
@@ -166,7 +186,7 @@ export function respond(u, input, call) {
   )
     return 'What are you craving — something spicy, a light meal or dessert?'
   if (terms.length) filter.query = terms[0]
-  const matches = call('search_restaurants', filter).restaurants
+  const matches = (await call('search_restaurants', filter)).restaurants
   const candidates = matches
     .filter(
       (r) =>
@@ -203,7 +223,7 @@ export function respond(u, input, call) {
       'Would you like to try a different dish?'
     )
   if (cap < u.p.budget) u.cap = cap
-  call('add_to_cart', {
+  await call('add_to_cart', {
     dish_id: best.id,
     quantity: n,
     ...(swap ? { replace_dish_id: target.id } : {}),

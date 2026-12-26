@@ -1,3 +1,4 @@
+import { installVoice } from './voice.js'
 const $ = (id) => document.getElementById(id)
 const feed = $('feed'),
   form = $('settings')
@@ -5,7 +6,6 @@ let token = localStorage.token,
   p,
   mode,
   busy = false,
-  sound = false,
   previous = {}
 const defaults = { city: 'Bengaluru', diet: 'veg', budget: 500, allergens: [] }
 async function api(path, data, method = data ? 'POST' : 'GET', signal) {
@@ -147,7 +147,8 @@ async function chat(text) {
       if (x.tool) {
         calls.push(x.tool.replaceAll('_', ' '))
         trace.textContent = '↳ ' + calls.join(' → ')
-        trace.title = JSON.stringify(x.args)
+        trace.title =
+          'MCP · ' + x.ms + ' ms · ' + (x.ok ? 'complete' : 'failed')
       }
       if (x.chunk) {
         answer ??= bubble('')
@@ -156,8 +157,7 @@ async function chat(text) {
       }
       if (x.state) render(x.state)
     })
-    if (sound && answer)
-      speechSynthesis.speak(new SpeechSynthesisUtterance(answer.textContent))
+    if (answer) readReply(answer.textContent)
   } catch (e) {
     bubble(e.message)
   } finally {
@@ -233,25 +233,11 @@ form.onsubmit = async (e) => {
     $('error').textContent = e.message
   }
 }
-$('speaker').onclick = () => {
-  sound = !sound
-  $('speaker').textContent = sound ? 'Sound on' : 'Sound off'
-  if (!sound) speechSynthesis.cancel()
-}
-const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition
-if (!Recognition) $('mic').hidden = true
-else
-  $('mic').onclick = () => {
-    const r = new Recognition()
-    r.lang = 'en-IN'
-    r.onresult = (e) => {
-      $('message').value = e.results[0][0].transcript
-    }
-    r.onend = () =>
-      ($('message').placeholder = 'Ask Genie for a dish or a meal…')
-    $('message').placeholder = 'Listening…'
-    r.start()
-  }
+const readReply = installVoice({
+  chat,
+  headers: () => ({ Authorization: 'Bearer ' + token }),
+  isBusy: () => busy || !p,
+})
 const hour = Number(
   new Intl.DateTimeFormat('en-GB', {
     hour: '2-digit',

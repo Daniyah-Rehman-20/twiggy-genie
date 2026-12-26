@@ -4,7 +4,7 @@ services:
     runtime: node
     plan: free
     region: singapore
-    buildCommand: npm ci
+    buildCommand: npm ci && node prepare.js
     startCommand: npm start
     healthCheckPath: /
     envVars:
@@ -12,3 +12,4 @@ services:
         value: 24.18.1
       - key: HOST
         value: 0.0.0.0
+

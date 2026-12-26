@@ -14,6 +14,10 @@ import {
   requireThat,
 } from './commerce.js'
 import { respond } from './agent.js'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { voiceRoutes } from './speech.js'
+const turns = new Map()
 const db = new DatabaseSync(process.env.DB || 'twiggy.db')
 db.exec(
   'PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,email TEXT UNIQUE,salt TEXT,pass TEXT,state TEXT); CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,uid INTEGER,expires INTEGER)',
@@ -87,12 +91,67 @@ function read(req) {
     sql('SELECT state FROM users WHERE id=?').get(req.uid).state,
   )
 }
-// No awaits between reading and committing. A failed turn leaves no partial cart.
+// A chat turn stages all its MCP calls against one private snapshot.
+// Standalone calls commit immediately. The snapshot commits by compare-and-swap.
 function change(req, fn) {
+  const id = req.get('x-genie-turn')
+  if (id) {
+    const turn = turns.get(id)
+    requireThat(
+      req.path === '/mcp' && turn && turn.key === req.key,
+      'Invalid chat transaction',
+    )
+    return fn(turn.user)
+  }
   const u = read(req),
     result = fn(u)
   sql('UPDATE users SET state=? WHERE id=?').run(JSON.stringify(u), req.uid)
   return result
+}
+voiceRoutes(app)
+async function runTurn(req, input, send) {
+  const id = random(),
+    user = read(req),
+    before = JSON.stringify(user)
+  const client = new Client({ name: 'genie-web', version: '2.0.0' })
+  const transport = new StreamableHTTPClientTransport(
+    new URL('http://127.0.0.1:' + listener.address().port + '/mcp'),
+    {
+      requestInit: {
+        headers: {
+          Authorization: req.get('authorization'),
+          'x-genie-turn': id,
+        },
+      },
+    },
+  )
+  turns.set(id, { user, key: req.key })
+  try {
+    await client.connect(transport)
+    const reply = await respond(user, input, async (tool, args = {}) => {
+      const start = performance.now()
+      const result = await client.callTool({ name: tool, arguments: args })
+      send({
+        tool,
+        ok: !result.isError,
+        ms: Math.round(performance.now() - start),
+        transport: 'mcp',
+      })
+      if (result.isError) throw Error(result.content[0].text)
+      return specs[tool][2].parse(result.structuredContent)
+    })
+    const saved = sql(
+      'UPDATE users SET state=? WHERE id=? AND state=? AND EXISTS (SELECT 1 FROM sessions WHERE hash=? AND expires>?)',
+    ).run(JSON.stringify(user), req.uid, before, req.key, Date.now())
+    requireThat(
+      saved.changes,
+      'Your cart or session changed during this request. Please review it again.',
+    )
+    return reply
+  } finally {
+    turns.delete(id)
+    await client.close().catch(() => {})
+  }
 }
 app.post('/api/logout', (req, res) => {
   sql('DELETE FROM sessions WHERE hash=?').run(req.key)
@@ -147,12 +206,7 @@ app.post('/api/chat', async (req, res) => {
   const send = stream(res)
   let reply
   try {
-    reply = change(req, (u) =>
-      respond(u, input, (tool, args = {}) => {
-        send({ tool, args })
-        return execute(u, tool, args)
-      }),
-    )
+    reply = await runTurn(req, input, send)
   } catch (e) {
     reply =
       e instanceof z.ZodError ? 'Please check the quantity (1–100).' : e.message

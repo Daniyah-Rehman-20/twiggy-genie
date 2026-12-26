@@ -328,3 +328,45 @@ summary {
     font-size: 16px;
   }
 }
+.voicebar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 0 5%;
+  font-size: 12px;
+  color: #496450;
+}
+.voicebar label,
+.voicebar button {
+  position: relative;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  font-size: 12px;
+  margin: 0;
+  padding: 4px 0;
+}
+.voicebar label {
+  margin-left: auto;
+  text-decoration: underline;
+}
+.voicebar input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.voicebar label:focus-within {
+  outline: 2px solid;
+}
+#mic {
+  background: #edf3de;
+  display: flex;
+  align-items: center;
+  padding: 10px;
+}
+#mic[aria-pressed='true'] {
+  background: #ff8354;
+  box-shadow: 0 0 0 4px #ffd5c6;
+}
