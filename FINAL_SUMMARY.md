@@ -29,7 +29,7 @@ Microphone → Whisper → Chat. Order changes → SSE → Browser.
 
 The users table stores account identity, salted password digest and serialized state. State contains the profile, cart, pending preview, conversation choices and order history. The sessions table links token digests and expiry times to users. Supplied JSON files hold 120 restaurants and 3,000 dishes.
 
-Conditional updates prevent competing edits from overwriting a cart. A single process simplifies deployment but limits throughput. PostgreSQL survived a tested redeploy. Render’s free database expires after 30 days. Local development defaults to SQLite. Delivery uses approximate distance and simulated status changes.
+Conditional updates prevent competing edits from overwriting a cart. A single process simplifies deployment but limits throughput. PostgreSQL survived a tested redeploy. Local development defaults to SQLite. Delivery uses approximate distance and simulated status changes.
 
 ## Setup and reviewer access
 
@@ -76,3 +76,4 @@ Streaming traces, reorder memory, SSE tracking, shared carts, time-based suggest
 
 **Verification.** The official MCP SDK, synthetic audio, a fresh Incognito guest session, deployment persistence checks and a Gitleaks scan provided separate evidence. See README.md, ARCHITECTURE.md, HLD.md, LLD.md and generator.md for reproduction details.
 
+**Hosting note.** This case study uses Render’s free PostgreSQL plan. The database expires 30 days after creation. To keep the demo running beyond that point, upgrade or migrate the database before it expires.

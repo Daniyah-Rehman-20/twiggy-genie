@@ -45,13 +45,13 @@ The initial parser used a request limit only during search. A later quantity cha
 
 ## Deployment limits
 
-This is a single-instance competition demo. Free web hosting sleeps when idle. The managed database expires after 30 days. Production would need durable transactional storage, abuse controls for signup and evaluation routes, session cleanup, monitoring and stronger browser token isolation. Voice uses server-side Whisper, browser playback and server WAV fallback. A microphone requires device permission. Time-limited group invitations support additions only.
+This is a single-instance competition demo. Free web hosting sleeps when idle. Production would need durable transactional storage, abuse controls for signup and evaluation routes, session cleanup, monitoring and stronger browser token isolation. Voice uses server-side Whisper, browser playback and server WAV fallback. A microphone requires device permission. Time-limited group invitations support additions only.
 
 
 
 ## M1 and M4 release
 
-storage.js selects pooled PostgreSQL when DATABASE_URL is present. Local runs default to SQLite. Tests use in-memory SQLite unless TEST_URL points at a running service. Conditional updates guard against concurrent edits. The free Render database is temporary and expires after 30 days. No data is copied from an earlier ephemeral deployment.
+storage.js selects pooled PostgreSQL when DATABASE_URL is present. Local runs default to SQLite. Tests use in-memory SQLite unless TEST_URL points at a running service. Conditional updates guard against concurrent edits. No data is copied from an earlier ephemeral deployment.
 
 The optional browser worker uses HuggingFaceTB/SmolLM2-135M-Instruct q4 via Transformers.js. It compares next-token scores for five taste labels. Only a supported label can prompt a clarifying question. No model output can confirm checkout. Numbered options expire in five minutes. A subsequent selection calls add_to_cart and preview_order through MCP. The standard planner remains available while the model loads.
 
@@ -62,5 +62,7 @@ POST /api/group/start issues a private, rotating 30-minute invitation for an exi
 | --- | --- | --- |
 | One process with loopback MCP | Genie and external clients share schemas and safeguards | Each turn opens a client. Staged snapshots require the same process. |
 | Per-user JSON state | Cart changes and preview revocation commit together | Concurrent edits may need retries. Long histories increase write size. |
-| Free PostgreSQL | Survives application redeployments | The database expires after 30 days. |
+| Managed PostgreSQL | Preserves account data across application redeployments | Requires a separate database connection and service. |
 | Deterministic checkout and optional model | Eligibility and authorization are testable in code | The planner can miss unfamiliar requests. |
+
+**Hosting note.** This case study uses Render’s free PostgreSQL plan. The database expires 30 days after creation. To keep the demo running beyond that point, upgrade or migrate the database before it expires. [Render hosting terms](https://render.com/docs/free)

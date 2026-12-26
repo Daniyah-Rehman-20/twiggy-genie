@@ -34,7 +34,7 @@ Choose Sign in and enter the generated credentials. For a local account run node
 
 ## Try it
 
-Start with a Bengaluru vegetarian guest. Edit the city, address, coordinates, allergies and budget under Food preferences. Sign in → Create a new account creates a separate profile. Guest carts don't migrate. Use demo details only. The free Render instance may take time to wake up and uses managed PostgreSQL. The [free database expires after 30 days](https://render.com/docs/free).
+Start with a Bengaluru vegetarian guest. Edit the city, address, coordinates, allergies and budget under Food preferences. Sign in → Create a new account creates a separate profile. Guest carts don't migrate. Use demo details only. The free Render instance may take time to wake up and uses managed PostgreSQL.
 
 - Try “something spicy under 300”, “make it two”, then “yes”. If a change exceeds the meal limit, the old cart remains. Type “clear cart” to reset.
 - Try “spicy paneer” followed by “swap the paneer for something less spicy”. Read the preview before confirming. “No” stops checkout and leaves your cart intact.
@@ -120,4 +120,4 @@ Run npm test for SDK discovery, user isolation, auth, closed shops, injection, a
 
 **Verification.** The official MCP SDK, synthetic audio, a fresh Incognito guest session, deployment persistence checks and a Gitleaks scan provided separate evidence. See README.md, ARCHITECTURE.md, HLD.md, LLD.md and generator.md for reproduction details.
 
-
+**Hosting note.** This case study uses Render’s free PostgreSQL plan. The database expires 30 days after creation. To keep the demo running beyond that point, upgrade or migrate the database before it expires. [Render hosting terms](https://render.com/docs/free)
