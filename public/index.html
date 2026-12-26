@@ -1,43 +1,214 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Twiggy Genie · Food concierge</title><link rel="stylesheet" href="/style.css"></head>
-<body>
-<header><div class="wrap bar"><b class="logo"><i>✦</i> twiggy <em>genie</em></b><button id="locationBtn">⌖ Bengaluru</button><button id="account">Sign in</button></div></header>
-<main class="wrap">
-<section>
-<div class="row top"><strong>✦ &nbsp; Genie chat</strong><button id="speaker">Sound off</button><button id="reset">＋ New chat</button></div>
-<div id="feed" aria-live="polite">
-<div id="welcome">
-<svg viewBox="0 0 240 142" width="200" aria-label="Steaming bowl of noodles" role="img">
-<g stroke="#193e31" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
-<ellipse cx="120" cy="128" rx="83" ry="6" fill="#e5e7d8" stroke="none"/>
-<path d="M130 74L193 9M140 74L211 24" stroke="#a96427" stroke-width="6"/>
-<path d="M64 80Q32 27 84 55Q84 17 115 67M145 76Q168 28 181 47Q184 53 177 75" fill="#91b952"/>
-<path d="M57 77Q78 50 96 60Q114 33 143 58Q165 54 183 78" fill="#ffce69"/>
-<path d="M80 75Q105 43 126 77M103 75Q127 40 149 76M126 75Q147 49 166 75" fill="none"/>
-<path d="M48 74H192Q185 112 142 120L140 128H100L98 120Q55 111 48 74" fill="#fc7448"/>
-<path d="M53 86H187M99 120H141" fill="none"/>
-<path d="M109 40C94 26 119 23 106 9M128 37C117 28 140 19 128 6" stroke="#82a38c" fill="none"/>
-<path d="M32 34l4 11 11 4-11 4-4 11-4-11-11-4 11-4zM208 77l3 8 9 3-9 4-3 9-4-9-9-4 9-3z" fill="#ffcd50" stroke-width="2"/>
-<path d="M106 97q3 6 6 0m16 0q3 6 6 0m-18 7q4 5 8 0" fill="none" stroke-width="3"/></g></svg>
-<h1>What's cooking?</h1><p>Tell me what you’re craving. I’ll check the menus,<br> your food preferences and your budget.</p>
-<div id="ideas"><button>🌶️ &nbsp; Something spicy under ₹300</button><button>🥗 &nbsp; A light lunch</button><button>🍚 &nbsp; Masala dosa</button><button>🍮 &nbsp; Dessert under ₹250</button></div>
-</div></div>
-<form id="composer"><button type="button" id="mic" aria-label="Voice order" title="Voice order"><svg width="20" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="7" y="2" width="6" height="12" rx="3"/><path d="M3 10a7 7 0 0 0 14 0M10 17v4"/></svg></button><input id="message" placeholder="Ask Genie for a dish or a meal…" maxlength="500" required autocomplete="off"><button id="send" aria-label="Send">↑</button></form>
-<small>You'll review every order before it's placed.</small>
-</section>
-<aside><article><div class="row"><strong>Your cart</strong><span id="badge">0</span></div><div id="basket"></div><button class="primary" id="checkout" disabled>Review order →</button></article>
-<article><div class="row"><strong>Food preferences</strong><button id="edit">Edit</button></div><div id="prefs"></div></article>
-<article id="tracking" hidden></article>
-<footer>Demo kitchen · Simulated delivery<br>Check ingredient details with the kitchen if you have allergies.</footer>
-</aside></main>
-<dialog id="modal"><form id="settings"><div class="row"><strong id="title"></strong><button type="button" id="close">✕</button></div>
-<fieldset id="credentials"><label>Email<input name="email" type="email" required></label><label>Password<input type="password" name="password" minlength="8" required></label></fieldset>
-<fieldset id="profile">
-<label>Delivery city<select name="city"><option>Bengaluru</option><option>Mumbai</option><option>Delhi</option><option>Hyderabad</option><option>Chennai</option><option>Pune</option></select></label>
-<label>Address<input name="address" placeholder="Street, building, flat"></label>
-<details><summary>Delivery coordinates for more accurate ETAs</summary><input name="lat" type="number" step="any" placeholder="Latitude"><input name="lng" type="number" step="any" placeholder="Longitude"></details>
-<label>Diet<select name="diet"><option value="veg">Vegetarian</option><option value="nonveg">Non-vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option></select></label>
-<label>Allergens, comma separated<input name="allergens" placeholder="peanut, dairy, soy"></label>
-<label>Order limit (₹)<input name="budget" type="number" min="1" required></label></fieldset>
-<p id="error"></p><button class="primary" id="save">Save preferences</button><button id="switch" type="button"></button></form></dialog>
-<script type="module" src="/app.js"></script></body></html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Twiggy Genie · Food concierge</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <b class="logo"><i>✦</i> twiggy <em>genie</em></b
+        ><button id="locationBtn">⌖ Bengaluru</button
+        ><button id="account">Sign in</button>
+      </div>
+    </header>
+    <main class="wrap">
+      <section>
+        <div class="row top">
+          <strong>✦ &nbsp; Genie chat</strong
+          ><button id="speaker">Sound off</button
+          ><button id="reset">＋ New chat</button>
+        </div>
+        <div id="feed" aria-live="polite">
+          <div id="welcome">
+            <svg
+              viewBox="0 0 240 142"
+              width="200"
+              aria-label="Steaming bowl of noodles"
+              role="img"
+            >
+              <g
+                stroke="#193e31"
+                stroke-width="4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <ellipse
+                  cx="120"
+                  cy="128"
+                  rx="83"
+                  ry="6"
+                  fill="#e5e7d8"
+                  stroke="none"
+                />
+                <path
+                  d="M130 74L193 9M140 74L211 24"
+                  stroke="#a96427"
+                  stroke-width="6"
+                />
+                <path
+                  d="M64 80Q32 27 84 55Q84 17 115 67M145 76Q168 28 181 47Q184 53 177 75"
+                  fill="#91b952"
+                />
+                <path
+                  d="M57 77Q78 50 96 60Q114 33 143 58Q165 54 183 78"
+                  fill="#ffce69"
+                />
+                <path
+                  d="M80 75Q105 43 126 77M103 75Q127 40 149 76M126 75Q147 49 166 75"
+                  fill="none"
+                />
+                <path
+                  d="M48 74H192Q185 112 142 120L140 128H100L98 120Q55 111 48 74"
+                  fill="#fc7448"
+                />
+                <path d="M53 86H187M99 120H141" fill="none" />
+                <path
+                  d="M109 40C94 26 119 23 106 9M128 37C117 28 140 19 128 6"
+                  stroke="#82a38c"
+                  fill="none"
+                />
+                <path
+                  d="M32 34l4 11 11 4-11 4-4 11-4-11-11-4 11-4zM208 77l3 8 9 3-9 4-3 9-4-9-9-4 9-3z"
+                  fill="#ffcd50"
+                  stroke-width="2"
+                />
+                <path
+                  d="M106 97q3 6 6 0m16 0q3 6 6 0m-18 7q4 5 8 0"
+                  fill="none"
+                  stroke-width="3"
+                />
+              </g>
+            </svg>
+            <h1>What's cooking?</h1>
+            <p>
+              Tell me what you’re craving. I’ll check the menus,<br />
+              your food preferences and your budget.
+            </p>
+            <div id="ideas">
+              <button>🌶️ &nbsp; Something spicy under ₹300</button
+              ><button>🥗 &nbsp; A light lunch</button
+              ><button>🍚 &nbsp; Masala dosa</button
+              ><button>🍮 &nbsp; Dessert under ₹250</button>
+            </div>
+          </div>
+        </div>
+        <form id="composer">
+          <button
+            type="button"
+            id="mic"
+            aria-label="Voice order"
+            title="Voice order"
+          >
+            <svg
+              width="20"
+              height="22"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+            >
+              <rect x="7" y="2" width="6" height="12" rx="3" />
+              <path d="M3 10a7 7 0 0 0 14 0M10 17v4" />
+            </svg></button
+          ><input
+            id="message"
+            placeholder="Ask Genie for a dish or a meal…"
+            maxlength="500"
+            required
+            autocomplete="off"
+          /><button id="send" aria-label="Send">↑</button>
+        </form>
+        <small>You'll review every order before it's placed.</small>
+      </section>
+      <aside>
+        <article>
+          <div class="row">
+            <strong>Your cart</strong><span id="badge">0</span>
+          </div>
+          <div id="basket"></div>
+          <button class="primary" id="checkout" disabled>Review order →</button>
+        </article>
+        <article>
+          <div class="row">
+            <strong>Food preferences</strong><button id="edit">Edit</button>
+          </div>
+          <div id="prefs"></div>
+        </article>
+        <article id="tracking" hidden></article>
+        <footer>
+          Demo kitchen · Simulated delivery<br />Check ingredient details with
+          the kitchen if you have allergies.
+        </footer>
+      </aside>
+    </main>
+    <dialog id="modal">
+      <form id="settings">
+        <div class="row">
+          <strong id="title"></strong
+          ><button type="button" id="close">✕</button>
+        </div>
+        <fieldset id="credentials">
+          <label>Email<input name="email" type="email" required /></label
+          ><label
+            >Password<input
+              type="password"
+              name="password"
+              minlength="8"
+              required
+          /></label>
+        </fieldset>
+        <fieldset id="profile">
+          <label
+            >Delivery city<select name="city">
+              <option>Bengaluru</option>
+              <option>Mumbai</option>
+              <option>Delhi</option>
+              <option>Hyderabad</option>
+              <option>Chennai</option>
+              <option>Pune</option>
+            </select></label
+          >
+          <label
+            >Address<input name="address" placeholder="Street, building, flat"
+          /></label>
+          <details>
+            <summary>Delivery coordinates for more accurate ETAs</summary>
+            <input
+              name="lat"
+              type="number"
+              step="any"
+              placeholder="Latitude"
+            /><input
+              name="lng"
+              type="number"
+              step="any"
+              placeholder="Longitude"
+            />
+          </details>
+          <label
+            >Diet<select name="diet">
+              <option value="veg">Vegetarian</option>
+              <option value="nonveg">Non-vegetarian</option>
+              <option value="jain">Jain</option>
+              <option value="eggetarian">Eggetarian</option>
+            </select></label
+          >
+          <label
+            >Allergens, comma separated<input
+              name="allergens"
+              placeholder="peanut, dairy, soy"
+          /></label>
+          <label
+            >Order limit (₹)<input name="budget" type="number" min="1" required
+          /></label>
+        </fieldset>
+        <p id="error"></p>
+        <button class="primary" id="save">Save preferences</button
+        ><button id="switch" type="button"></button>
+      </form>
+    </dialog>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

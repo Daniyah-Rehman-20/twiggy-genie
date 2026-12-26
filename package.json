@@ -1,8 +1,8 @@
 {
   "name": "twiggy-genie",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Twiggy Genie food ordering with Streamable HTTP MCP",
+  "main": "server.js",
   "scripts": {
     "test": "node check.js",
     "start": "node server.js",
@@ -19,5 +19,8 @@
   },
   "engines": {
     "node": ">=24"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3"
   }
 }
