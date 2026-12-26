@@ -288,7 +288,12 @@ export function execute(u, name, args = {}) {
         ceiling +
         '. Clear the cart to reset a meal limit.',
     )
-    if (!next.total) u.cap = null
+    if (!next.total) {
+      u.cap = null
+      u.meal = null
+      u.group = null
+    }
+    u.choice = null
     u.cart = c
     u.pending = u.ask = null
     return next
@@ -329,6 +334,7 @@ export function execute(u, name, args = {}) {
       status: 'PLACED',
     }
     u.orders.unshift(o)
+    u.meal = u.group = u.choice = null
     u.cart = {}
     u.cap = null
     u.ask = u.pending = null

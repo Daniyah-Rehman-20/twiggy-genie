@@ -106,6 +106,31 @@ async function test() {
     )
   ).at(-1).state
   assert(milder.cart.items[0].spice_level < initial.cart.items[0].spice_level)
+  const owner = await fresh(p),
+    friend = await fresh(p)
+  const say = async (text) => (await post('chat', { text }, owner)).at(-1).state
+  assert.equal((await say('show spicy options under 800')).cart.total, 0)
+  assert((await say('the first one')).cart.total > 0)
+  await say('clear cart')
+  await post('add_to_cart', { dish_id: 'D0001' }, owner)
+  const stale = await post('preview_order', {}, owner)
+  const { invite } = await post('group/start', {}, owner)
+  const menuForFriend = await post('group/join', { invite }, friend)
+  assert(!JSON.stringify(menuForFriend).includes('address'))
+  await post('group/join', { invite, dish_id: 'D0001' }, friend)
+  assert.equal((await post('view_cart', {}, owner)).total, 686)
+  assert.equal((await post('view_cart', {}, friend)).total, 0)
+  await assert.rejects(
+    post('place_order', { confirmation_id: stale.confirmation_id }, owner),
+  )
+  await post('group/close', {}, owner)
+  await assert.rejects(post('group/join', { invite }, friend))
+  await say('clear cart')
+  assert((await say('masaledar khana 300 ke andar')).cart.total > 0)
+  assert.equal((await say('nahi chahiye')).orders.length, 0)
+  console.log(
+    'PASS: multi-turn choices, group isolation, invite revocation, Hinglish',
+  )
   const u = { p, cart: { D0001: 1 } }
   const expired = execute(u, 'preview_order')
   expired.expires_at = 0

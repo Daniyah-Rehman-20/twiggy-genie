@@ -1,3 +1,4 @@
+import { getHint } from './assistant.js'
 import { installVoice } from './voice.js'
 const $ = (id) => document.getElementById(id)
 const feed = $('feed'),
@@ -143,20 +144,23 @@ async function chat(text) {
     calls = []
   let answer
   try {
-    await events(await api('chat', { text }), (x) => {
-      if (x.tool) {
-        calls.push(x.tool.replaceAll('_', ' '))
-        trace.textContent = '↳ ' + calls.join(' → ')
-        trace.title =
-          'MCP · ' + x.ms + ' ms · ' + (x.ok ? 'complete' : 'failed')
-      }
-      if (x.chunk) {
-        answer ??= bubble('')
-        answer.textContent += x.chunk
-        feed.scrollTop = feed.scrollHeight
-      }
-      if (x.state) render(x.state)
-    })
+    await events(
+      await api('chat', { text, hint: await getHint(text) }),
+      (x) => {
+        if (x.tool) {
+          calls.push(x.tool.replaceAll('_', ' '))
+          trace.textContent = '↳ ' + calls.join(' → ')
+          trace.title =
+            'MCP · ' + x.ms + ' ms · ' + (x.ok ? 'complete' : 'failed')
+        }
+        if (x.chunk) {
+          answer ??= bubble('')
+          answer.textContent += x.chunk
+          feed.scrollTop = feed.scrollHeight
+        }
+        if (x.state) render(x.state)
+      },
+    )
     if (answer) readReply(answer.textContent)
   } catch (e) {
     bubble(e.message)
@@ -255,6 +259,7 @@ async function connect() {
     if (!token)
       token = localStorage.token = (await api('eval/token', defaults)).token
     render(await api('state'))
+    if (location.hash.startsWith('#join=')) await guestMenu()
     await events(await api('events'), render)
   } catch (e) {
     if (e.message === 'Sign in again') return forget()
@@ -263,3 +268,71 @@ async function connect() {
   setTimeout(connect, 4000)
 }
 connect()
+
+$('share').onclick = async () => {
+  try {
+    const { invite } = await api('group/start', {})
+    const panel = $('invite')
+    panel.replaceChildren()
+    el(
+      panel,
+      'Anyone with the link can add eligible dishes for 30 minutes. Only you can check out.',
+      '',
+      'p',
+    )
+    const link = el(panel, '', '', 'input')
+    link.readOnly = true
+    link.value = location.origin + '/#join=' + invite
+    link.onclick = () => link.select()
+    const copy = el(panel, 'Copy link', '', 'button')
+    copy.onclick = async () => {
+      link.select()
+      try {
+        await navigator.clipboard.writeText(link.value)
+        copy.textContent = 'Copied'
+      } catch {
+        copy.textContent = 'Copy selected link'
+      }
+    }
+  } catch (e) {
+    bubble(e.message)
+  }
+}
+$('endGroup').onclick = async () => {
+  try {
+    await api('group/close', {})
+    $('invite').textContent = 'Invites closed.'
+  } catch (e) {
+    bubble(e.message)
+  }
+}
+async function guestMenu(dish_id) {
+  const panel = $('guest')
+  panel.hidden = false
+  panel.textContent = 'Loading group menu…'
+  try {
+    const result = await api('group/join', {
+      invite: location.hash.slice(6),
+      dish_id,
+    })
+    panel.replaceChildren()
+    el(panel, 'Group order · ' + result.city, '', 'strong')
+    el(panel, result.restaurant, '', 'p')
+    if (result.added) el(panel, 'Added to the host’s cart.', '', 'b')
+    el(
+      panel,
+      'Check your food preferences before adding. Only the host can place this order.',
+      '',
+      'p',
+    )
+    if (!result.dishes.length)
+      el(panel, 'No eligible dishes fit the remaining budget.')
+    for (const item of result.dishes)
+      el(panel, '+ ' + item.name + ' · ₹' + item.price, '', 'button').onclick =
+        () => guestMenu(item.id)
+  } catch (e) {
+    panel.textContent = e.message
+  }
+  el(panel, 'Refresh menu', '', 'button').onclick = () => guestMenu()
+  panel.scrollIntoView({ block: 'nearest' })
+}

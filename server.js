@@ -22,6 +22,10 @@ const random = () => randomBytes(32).toString('hex')
 const hash = (s) => createHash('sha256').update(s).digest('hex')
 const app = express()
 app.disable('x-powered-by')
+app.use(
+  '/runtime',
+  express.static('node_modules/@huggingface/transformers/dist'),
+)
 app.use(express.json({ limit: '64kb' }), express.static('public'))
 app.use(async (req, res, next) => {
   res.set('Cache-Control', 'no-store')
@@ -34,7 +38,7 @@ app.use(async (req, res, next) => {
 })
 app.get('/api/health', async (req, res) => {
   await sql('SELECT 1').get()
-  res.json({ storage: engine, version: 3 })
+  res.json({ storage: engine, version: 4 })
 })
 app.post(['/api/eval/token', '/api/signup', '/api/login'], async (req, res) => {
   const guest = req.path.endsWith('token'),
@@ -136,18 +140,23 @@ async function runTurn(req, input, send) {
   turns.set(id, { user, key: req.key })
   try {
     await client.connect(transport)
-    const reply = await respond(user, input, async (tool, args = {}) => {
-      const start = performance.now()
-      const result = await client.callTool({ name: tool, arguments: args })
-      send({
-        tool,
-        ok: !result.isError,
-        ms: Math.round(performance.now() - start),
-        transport: 'mcp',
-      })
-      if (result.isError) throw Error(result.content[0].text)
-      return specs[tool][2].parse(result.structuredContent)
-    })
+    const reply = await respond(
+      user,
+      input,
+      async (tool, args = {}) => {
+        const start = performance.now()
+        const result = await client.callTool({ name: tool, arguments: args })
+        send({
+          tool,
+          ok: !result.isError,
+          ms: Math.round(performance.now() - start),
+          transport: 'mcp',
+        })
+        if (result.isError) throw Error(result.content[0].text)
+        return specs[tool][2].parse(result.structuredContent)
+      },
+      req.body.hint,
+    )
     const saved = await sql(
       'UPDATE users SET state=? WHERE id=? AND state=? AND EXISTS (SELECT 1 FROM sessions WHERE hash=? AND expires>?)',
     ).run(JSON.stringify(user), req.uid, before, req.key, Date.now())
@@ -169,6 +178,7 @@ app.put('/api/profile', async (req, res) =>
   res.json(
     await change(req, (u) => {
       u.p = profile.parse(req.body)
+      u.group = u.choice = null
       u.pending = u.ask = null
       requireThat(summary(u).total <= u.p.budget, 'Reduce your cart first')
       return u.p
@@ -217,6 +227,72 @@ app.get('/api/events', (req, res) => {
     }
   }, 1000)
   res.on('close', () => clearInterval(timer))
+})
+app.post('/api/group/start', async (req, res) => {
+  const key = random()
+  await change(req, (u) => {
+    requireThat(summary(u).total, 'Add a dish first to choose a restaurant.')
+    u.group = { digest: hash(key), expires: Date.now() + 1800000 }
+  })
+  res.json({ invite: req.uid + '.' + key })
+})
+app.post('/api/group/close', async (req, res) => {
+  await change(req, (u) => {
+    u.group = null
+  })
+  res.json({})
+})
+app.post('/api/group/join', async (req, res) => {
+  const { invite, dish_id } = z
+    .object({
+      invite: z.string().regex(/^\d{1,9}\.[a-f0-9]{64}$/),
+      dish_id: z.string().optional(),
+    })
+    .parse(req.body)
+  const [uid, key] = invite.split('.')
+  const guest = await read(req)
+  const row = await sql('SELECT state FROM users WHERE id=?').get(Number(uid))
+  const host = row && JSON.parse(row.state)
+  requireThat(
+    host?.group?.digest === hash(key) && host.group.expires > Date.now(),
+    'This invite is closed or expired.',
+  )
+  const cart = summary(host)
+  const restaurant_id = cart.items[0]?.restaurant_id
+  const menu = execute(host, 'get_menu', { restaurant_id, ...host.meal })
+  const guestMenu = execute(
+    { ...guest, p: { ...guest.p, city: host.p.city } },
+    'get_menu',
+    { restaurant_id },
+  )
+  const eligible = menu.dishes.filter(
+    (d) =>
+      guestMenu.dishes.some((g) => g.id === d.id) &&
+      d.price + cart.total <= Math.min(host.cap ?? Infinity, host.p.budget),
+  )
+  if (dish_id) {
+    requireThat(
+      eligible.some((d) => d.id === dish_id),
+      'Dish unavailable or outside budget',
+    )
+    execute(host, 'add_to_cart', { dish_id })
+    requireThat(
+      (
+        await sql('UPDATE users SET state=? WHERE id=? AND state=?').run(
+          JSON.stringify(host),
+          Number(uid),
+          row.state,
+        )
+      ).changes,
+      'Cart changed. Refresh the menu.',
+    )
+  }
+  res.json({
+    restaurant: menu.restaurant.name,
+    city: host.p.city,
+    dishes: eligible,
+    added: !!dish_id,
+  })
 })
 app.post('/api/chat', async (req, res) => {
   const input = z.string().trim().min(1).max(500).parse(req.body.text)

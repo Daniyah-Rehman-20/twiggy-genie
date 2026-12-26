@@ -370,3 +370,18 @@ summary {
   background: #ff8354;
   box-shadow: 0 0 0 4px #ffd5c6;
 }
+#invite input {
+  max-width: 100%;
+  padding: 6px;
+}
+#endGroup {
+  font-size: 12px;
+}
+#guest {
+  max-height: 430px;
+  overflow: auto;
+}
+#guest button {
+  display: block;
+  text-align: left;
+}

@@ -134,18 +134,27 @@
         >
       </section>
       <aside>
+        <article id="guest" hidden></article>
         <article>
           <div class="row">
             <strong>Your cart</strong><span id="badge">0</span>
           </div>
           <div id="basket"></div>
-          <button class="primary" id="checkout" disabled>Review order →</button>
+          <button class="primary" id="checkout" disabled>Review order →</button
+          ><button id="share">Invite friends</button>
+          <div id="invite"></div>
+          <button id="endGroup">Close invites</button>
         </article>
         <article>
           <div class="row">
             <strong>Food preferences</strong><button id="edit">Edit</button>
           </div>
           <div id="prefs"></div>
+        </article>
+        <article>
+          <strong>Meal assistant</strong>
+          <p>Optional on-device language model for taste suggestions.</p>
+          <button id="ai">Enable local AI · 185 MB</button>
         </article>
         <article id="tracking" hidden></article>
         <footer>
