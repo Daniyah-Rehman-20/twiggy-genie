@@ -1,5 +1,5 @@
 import express from 'express'
-import { DatabaseSync } from 'node:sqlite'
+import { sql, engine } from './storage.js'
 import { randomBytes, createHash, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { z } from 'zod'
@@ -18,17 +18,12 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { voiceRoutes } from './speech.js'
 const turns = new Map()
-const db = new DatabaseSync(process.env.DB || 'twiggy.db')
-db.exec(
-  'PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,email TEXT UNIQUE,salt TEXT,pass TEXT,state TEXT); CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,uid INTEGER,expires INTEGER)',
-)
-const sql = (s) => db.prepare(s)
 const random = () => randomBytes(32).toString('hex')
 const hash = (s) => createHash('sha256').update(s).digest('hex')
 const app = express()
 app.disable('x-powered-by')
 app.use(express.json({ limit: '64kb' }), express.static('public'))
-app.use((req, res, next) => {
+app.use(async (req, res, next) => {
   res.set('Cache-Control', 'no-store')
   if (
     req.headers.origin &&
@@ -36,6 +31,10 @@ app.use((req, res, next) => {
   )
     return res.sendStatus(403)
   next()
+})
+app.get('/api/health', async (req, res) => {
+  await sql('SELECT 1').get()
+  res.json({ storage: engine, version: 3 })
 })
 app.post(['/api/eval/token', '/api/signup', '/api/login'], async (req, res) => {
   const guest = req.path.endsWith('token'),
@@ -47,7 +46,7 @@ app.post(['/api/eval/token', '/api/signup', '/api/login'], async (req, res) => {
   if (!guest) {
     email = z.email().max(254).parse(req.body.email).toLowerCase()
     const pw = z.string().min(8).max(128).parse(req.body.password)
-    const row = sql('SELECT * FROM users WHERE email=?').get(email)
+    const row = await sql('SELECT * FROM users WHERE email=?').get(email)
     pass = (
       await promisify(scrypt)(pw, login && row ? row.salt : salt, 64)
     ).toString('hex')
@@ -61,39 +60,38 @@ app.post(['/api/eval/token', '/api/signup', '/api/login'], async (req, res) => {
   }
   if (!uid) {
     const state = { p: profile.parse(req.body), cart: {}, orders: [] }
-    const result = sql(
-      'INSERT OR IGNORE INTO users(email,salt,pass,state) VALUES (?,?,?,?)',
-    ).run(email, salt, pass, JSON.stringify(state))
-    requireThat(result.changes, 'Account exists')
-    uid = result.lastInsertRowid
+    const result = await sql(
+      'INSERT INTO users(email,salt,pass,state) VALUES (?,?,?,?) ON CONFLICT(email) DO NOTHING RETURNING id',
+    ).get(email, salt, pass, JSON.stringify(state))
+    requireThat(result, 'Account exists')
+    uid = result.id
   }
   const token = random()
-  sql('INSERT INTO sessions VALUES(?,?,?)').run(
+  await sql('INSERT INTO sessions VALUES(?,?,?)').run(
     hash(token),
     uid,
     Date.now() + 86400000,
   )
   res.json({ token })
 })
-app.use((req, res, next) => {
+app.use(async (req, res, next) => {
   const key = hash(req.get('authorization')?.match(/^Bearer (.+)$/i)?.[1] || '')
-  const row = sql('SELECT uid FROM sessions WHERE hash=? AND expires>?').get(
-    key,
-    Date.now(),
-  )
+  const row = await sql(
+    'SELECT uid FROM sessions WHERE hash=? AND expires>?',
+  ).get(key, Date.now())
   if (!row) return res.status(401).json({ error: 'Sign in again' })
   req.key = key
   req.uid = row.uid
   next()
 })
-function read(req) {
+async function read(req) {
   return JSON.parse(
-    sql('SELECT state FROM users WHERE id=?').get(req.uid).state,
+    (await sql('SELECT state FROM users WHERE id=?').get(req.uid)).state,
   )
 }
 // A chat turn stages all its MCP calls against one private snapshot.
 // Standalone calls commit immediately. The snapshot commits by compare-and-swap.
-function change(req, fn) {
+async function change(req, fn) {
   const id = req.get('x-genie-turn')
   if (id) {
     const turn = turns.get(id)
@@ -103,15 +101,25 @@ function change(req, fn) {
     )
     return fn(turn.user)
   }
-  const u = read(req),
+  const u = await read(req),
+    before = JSON.stringify(u),
     result = fn(u)
-  sql('UPDATE users SET state=? WHERE id=?').run(JSON.stringify(u), req.uid)
+  requireThat(
+    (
+      await sql('UPDATE users SET state=? WHERE id=? AND state=?').run(
+        JSON.stringify(u),
+        req.uid,
+        before,
+      )
+    ).changes,
+    'Cart changed. Review and retry.',
+  )
   return result
 }
 voiceRoutes(app)
 async function runTurn(req, input, send) {
   const id = random(),
-    user = read(req),
+    user = await read(req),
     before = JSON.stringify(user)
   const client = new Client({ name: 'genie-web', version: '2.0.0' })
   const transport = new StreamableHTTPClientTransport(
@@ -140,7 +148,7 @@ async function runTurn(req, input, send) {
       if (result.isError) throw Error(result.content[0].text)
       return specs[tool][2].parse(result.structuredContent)
     })
-    const saved = sql(
+    const saved = await sql(
       'UPDATE users SET state=? WHERE id=? AND state=? AND EXISTS (SELECT 1 FROM sessions WHERE hash=? AND expires>?)',
     ).run(JSON.stringify(user), req.uid, before, req.key, Date.now())
     requireThat(
@@ -153,13 +161,13 @@ async function runTurn(req, input, send) {
     await client.close().catch(() => {})
   }
 }
-app.post('/api/logout', (req, res) => {
-  sql('DELETE FROM sessions WHERE hash=?').run(req.key)
+app.post('/api/logout', async (req, res) => {
+  await sql('DELETE FROM sessions WHERE hash=?').run(req.key)
   res.json({})
 })
-app.put('/api/profile', (req, res) =>
+app.put('/api/profile', async (req, res) =>
   res.json(
-    change(req, (u) => {
+    await change(req, (u) => {
       u.p = profile.parse(req.body)
       u.pending = u.ask = null
       requireThat(summary(u).total <= u.p.budget, 'Reduce your cart first')
@@ -167,15 +175,15 @@ app.put('/api/profile', (req, res) =>
     }),
   ),
 )
-function state(req) {
-  const u = read(req)
+async function state(req) {
+  const u = await read(req)
   return {
     profile: u.p,
     cart: summary(u),
     orders: u.orders.slice(0, 10).map((o) => ({ ...o, status: status(o) })),
   }
 }
-app.get('/api/state', (req, res) => res.json(state(req)))
+app.get('/api/state', async (req, res) => res.json(await state(req)))
 function stream(res) {
   res.set({ 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' })
   res.flushHeaders()
@@ -184,19 +192,28 @@ function stream(res) {
 app.get('/api/events', (req, res) => {
   const send = stream(res)
   let previous = ''
-  const timer = setInterval(() => {
-    if (
-      !sql('SELECT uid FROM sessions WHERE hash=? AND expires>?').get(
-        req.key,
-        Date.now(),
+  let polling = false
+  const timer = setInterval(async () => {
+    if (polling) return
+    polling = true
+    try {
+      if (
+        !(await sql('SELECT uid FROM sessions WHERE hash=? AND expires>?').get(
+          req.key,
+          Date.now(),
+        ))
       )
-    )
-      return res.end()
-    const s = state(req),
-      key = JSON.stringify(s)
-    if (key !== previous) {
-      send(s)
-      previous = key
+        return res.end()
+      const s = await state(req),
+        key = JSON.stringify(s)
+      if (key !== previous) {
+        send(s)
+        previous = key
+      }
+    } catch {
+      res.end()
+    } finally {
+      polling = false
     }
   }, 1000)
   res.on('close', () => clearInterval(timer))
@@ -216,11 +233,11 @@ app.post('/api/chat', async (req, res) => {
     if (process.env.DB !== ':memory:')
       await new Promise((done) => setTimeout(done, 23))
   }
-  send({ state: state(req) })
+  send({ state: await state(req) })
   res.end()
 })
-app.post('/api/:tool', (req, res) =>
-  res.json(change(req, (u) => execute(u, req.params.tool, req.body))),
+app.post('/api/:tool', async (req, res) =>
+  res.json(await change(req, (u) => execute(u, req.params.tool, req.body))),
 )
 app.post('/mcp', async (req, res) => {
   const server = new McpServer({ name: 'twiggy-genie', version: '1.0.0' })
@@ -232,7 +249,7 @@ app.post('/mcp', async (req, res) => {
       { description, inputSchema, outputSchema },
       async (args) => {
         try {
-          const data = change(req, (u) =>
+          const data = await change(req, (u) =>
             outputSchema.parse(execute(u, name, args)),
           )
           return {
