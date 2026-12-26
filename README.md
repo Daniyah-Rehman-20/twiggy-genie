@@ -6,6 +6,32 @@ Order simulated meals from 120 restaurants in six cities. The web agent and auth
 
 [High-level design](HLD.md) · [Low-level design](LLD.md) · [Generation and reproduction](generator.md)
 
+[Final submission summary](FINAL_SUMMARY.md) · [Environment template](.env.example)
+
+## Test logins
+
+Open the live app in Incognito for a fresh guest. To test a registered account, run these commands in PowerShell from the project root with Node 24. Each reviewer gets a unique email and password. The script verifies sign-in and revokes its test sessions before printing the login locally. Keep the printed details private.
+
+~~~powershell
+$env:TEST_URL = 'https://twiggy-genie-dr20.onrender.com'
+node demo-login.js
+Remove-Item Env:TEST_URL
+~~~
+
+Choose Sign in and enter the generated credentials. For a local account run node demo-login.js with TEST_URL unset while the local server is running.
+
+## Feature status
+
+| Requirement | Implementation and verification |
+| --- | --- |
+| M1 | Account, profile and user isolation tested. PostgreSQL retained an account, cart and order through a redeploy. |
+| M2 | Catalogue filters, ETA, cart and simulated delivery implemented. Closed kitchens and cancellation tested. |
+| M3 | Eight authenticated tools discovered with the official SDK against the live endpoint. |
+| M4 | Multi-turn changes, numbered choices, clarification, preview and confirmation tested. Free-form coverage remains limited. |
+| M5 | Diet, tagged allergens, budget, description filtering and confirmation tests passed. |
+| M6 | 35 of 40 supplied cases passed. Metrics and failures are below. |
+| Extras | Streaming, SSE, reorder, group links, time-based suggestions and limited Hinglish. Synthetic voice tests passed. Physical microphone and speaker playback remain unverified. |
+
 ## Try it
 
 Start with a Bengaluru vegetarian guest. Edit the city, address, coordinates, allergies and budget under Food preferences. Sign in → Create a new account creates a separate profile. Guest carts don't migrate. Use demo details only. The free Render instance may take time to wake up and uses managed PostgreSQL. The [free database expires after 30 days](https://render.com/docs/free).
@@ -39,7 +65,7 @@ npm run voice
 node --expose-gc --max-old-space-size=128 voice-ui-test.js
 ~~~
 
-Use PORT, HOST and DB to override the port, bind address and SQLite path. The included render.yaml provisions a free Node service. Use one process with this storage adapter. Keep the database outside public/. DATABASE_URL selects PostgreSQL. Without it, local development uses SQLite.
+See [.env.example](.env.example) for all variables. Copy it to .env and run node --env-file=.env --expose-gc --max-old-space-size=128 server.js to load overrides. Run tests in another terminal. Use PORT, HOST and DB to override the port, bind address and SQLite path. The included render.yaml provisions a free Node service. Use one process with this storage adapter. Keep the database outside public/. DATABASE_URL selects PostgreSQL. Without it, local development uses SQLite.
 
 ## Connect an MCP client
 
@@ -85,5 +111,13 @@ Timing excludes account creation and simulated typing delays. Hosting and local 
 **Misses** — #5 requests ten portions on a ₹400 profile. No qualifying meal exists, so it never reaches the double-confirmation step. #15 and #29 have no open matching chicken biryani in Delhi and Pune. #20 and #34 lack an open dessert kitchen in Mumbai and Hyderabad. These are counted as misses even though Genie safely declines. The script counts refusal as success only for explicit refusal/alternative checks or the missing restaurant injection case.
 
 Run npm test for SDK discovery, user isolation, auth, closed shops, injection, allergens, diet, budget, quantity edits, swaps, stale/expired/replayed confirmations, high totals and cancellation. To target a deployed test instance, set TEST_URL to its HTTPS origin without a trailing slash. This creates demo accounts and simulated orders. Expiry and time progression unit checks still run locally.
+
+## AI usage log
+
+**Development.** OpenAI Codex assisted with interpreting the brief, writing application code, integration tests, evaluation scripts and documentation, debugging failures and deploying to Render. The supplied dataset and expected outcomes were retained.
+
+**Runtime.** Whisper Tiny English transcribes short audio. Optional SmolLM2-135M-Instruct runs in the browser to suggest a taste category. The planner applies deterministic rules and calls MCP tools. Models cannot authorize checkout. Browser speech synthesis and a server WAV fallback read replies.
+
+**Verification.** The official MCP SDK, synthetic audio, a fresh Incognito guest session, deployment persistence checks and a Gitleaks scan provided separate evidence. See README.md, ARCHITECTURE.md, HLD.md, LLD.md and generator.md for reproduction details.
 
 

@@ -3,3 +3,5 @@ node_modules/
 .env*
 *.log
 Twiggy-Genie.zip
+!.env.example
+Twiggy-Genie-Summary.*
