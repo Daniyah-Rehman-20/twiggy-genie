@@ -1,24 +1,30 @@
 # Architecture and walkthrough
 
+[High-level design](HLD.md) · [Low-level design](LLD.md) · [Generator](generator.md)
+
 ## Request path
 
 ~~~text
-Browser → POST /api/chat → respond → execute ← POST /api/<tool>
-                                       ↑
-MCP client → /mcp → official SDK → Zod schemas
+Voice → /api/transcribe → text → /api/chat → respond → MCP SDK client
+                                                        ↓
+External assistant → /mcp ← Streamable HTTP over loopback
+                       ↓
+               validate and execute ← POST /api/<tool>
+
+               Zod output validation
                                        ↓
                        JSON catalogue + user state in SQLite
 Browser ← /api/events ← status derived from order creation time
 ~~~
 
 - **server.js** mounts Express and stateless Streamable HTTP. Every MCP request gets its own server and transport. The bearer middleware resolves the session owner before any tool runs. Clients never choose a user ID. Passwords use salted scrypt. The session table stores a SHA-256 digest of a random 256-bit bearer token. Tokens are kept in browser local storage for this demo.
-- **commerce.js** defines eight input and output contracts and their shared handlers. The web planner invokes those handlers directly in process. It avoids a loopback network hop and can discard an entire failed turn. Restaurant descriptions are removed at ingestion. Menu names are treated as text and never as commands.
+- **commerce.js** defines eight input and output contracts and their shared handlers. Genie uses the official MCP SDK over loopback HTTP. A session-bound turn stages mutations until a conditional SQLite update commits the result. Restaurant descriptions are removed at ingestion. Menu names are treated as text and never as commands.
 - **agent.js** uses a deterministic intent parser. It extracts dish terms, quantities, time and spending limits, applies hard filters, then ranks eligible dishes by rating and ETA with a light-meal preference. A missing target or vague request triggers one question. A failed exact match leaves the existing cart alone. A swap checks the resulting cart before committing. Reorder replays the most recent non-cancelled order through current policy.
 - **public/** contains the web client. Streaming tool names arrive during execution and the server sends the reply in word chunks. Each authenticated SSE connection checks for changed snapshots once per second. New chat clears the visible conversation and retains the server cart.
 
 ## Storage and consistency
 
-The users table has a numeric ID, unique nullable email, salt, password digest and a JSON state column. The state groups profile, dish-to-quantity map, meal limit, latest preview, chat confirmation stage and order snapshots. Sessions map token digests to user IDs and expiry timestamps. Each synchronous read, validate and write runs without an await in one Node process. Exceptions skip the write. Multiple replicas would require transactional locking or optimistic version checks.
+The users table has a numeric ID, unique nullable email, salt, password digest and a JSON state column. The state groups profile, dish-to-quantity map, meal limit, latest preview, chat confirmation stage and order snapshots. Sessions map token digests to user IDs and expiry timestamps. Standalone mutations run synchronously. Chat uses an isolated copy while awaiting SDK calls. A compare-and-swap rejects conflicting updates. Exceptions skip the write. Multiple replicas would require transactional locking or optimistic version checks.
 
 The city and is_open dataset fields determine serviceability. Travel minutes equal the ceiling of twice the approximate straight-line distance in km (30 km/h). Use supplied latitude and longitude together or the city centre. Free-text addresses are displayed without geocoding. ETA adds dish prep time. A single kitchen prepares items concurrently, so cart ETA takes the maximum. Totals sum unit prices times quantities, with no extra fees. Dietary and allergy filtering relies on dataset tags. Unknown ingredients and cross-contact cannot be verified.
 
@@ -37,4 +43,5 @@ The initial parser used a request limit only during search. A later quantity cha
 
 ## Deployment limits
 
-This is a single-instance competition demo. Free hosting can sleep and reset local storage. Production would need durable transactional storage, abuse controls for signup and evaluation routes, session cleanup, monitoring and stronger browser token isolation. Voice support depends on the browser and may use its speech service. No group order sharing is implemented.
+This is a single-instance competition demo. Free hosting can sleep and reset local storage. Production would need durable transactional storage, abuse controls for signup and evaluation routes, session cleanup, monitoring and stronger browser token isolation. Voice uses server-side Whisper, browser playback and server WAV fallback. A microphone requires device permission. No group order sharing is implemented.
+
