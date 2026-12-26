@@ -122,3 +122,12 @@ The client reads replies using browser speech synthesis. Playback failure or a 2
 ## Validation strategy
 
 check.js verifies SDK schemas, direct API policy, session ownership and multi-turn commands. voice-test.js generates a known WAV phrase, resamples it, checks recognition and tool traces, compares the cart from an independent SDK client, confirms, tracks, cancels and reads SSE. Synthetic input cannot establish microphone permissions or recognition accuracy across accents. See generator.md for device checks and failure reproduction.
+
+
+## M1 and M4 release
+
+storage.js selects pooled PostgreSQL when DATABASE_URL is present. Local runs default to SQLite. Tests use in-memory SQLite unless TEST_URL points at a running service. Conditional updates guard against concurrent edits. The free Render database is temporary and expires after 30 days. No data is copied from an earlier ephemeral deployment.
+
+The optional browser worker uses HuggingFaceTB/SmolLM2-135M-Instruct q4 via Transformers.js. It compares next-token scores for five taste labels. Only a supported label can prompt a clarifying question. No model output can confirm checkout. Numbered options expire in five minutes. A subsequent selection calls add_to_cart and preview_order through MCP. The standard planner remains available while the model loads.
+
+POST /api/group/start issues a private, rotating 30-minute invitation for an existing cart. POST /api/group/join takes invite and optional dish_id. The server intersects host and guest menu eligibility, checks the remaining budget and invalidates prior previews on changes. POST /api/group/close revokes the invite. Guest responses omit the host address, identity and orders. Checkout closes the invitation.

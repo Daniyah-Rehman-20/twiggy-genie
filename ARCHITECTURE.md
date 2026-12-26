@@ -13,12 +13,12 @@ External assistant → /mcp ← Streamable HTTP over loopback
 
                Zod output validation
                                        ↓
-                       JSON catalogue + user state in SQLite
+                       JSON catalogue + user state in PostgreSQL
 Browser ← /api/events ← status derived from order creation time
 ~~~
 
 - **server.js** mounts Express and stateless Streamable HTTP. Every MCP request gets its own server and transport. The bearer middleware resolves the session owner before any tool runs. Clients never choose a user ID. Passwords use salted scrypt. The session table stores a SHA-256 digest of a random 256-bit bearer token. Tokens are kept in browser local storage for this demo.
-- **commerce.js** defines eight input and output contracts and their shared handlers. Genie uses the official MCP SDK over loopback HTTP. A session-bound turn stages mutations until a conditional SQLite update commits the result. Restaurant descriptions are removed at ingestion. Menu names are treated as text and never as commands.
+- **commerce.js** defines eight input and output contracts and their shared handlers. Genie uses the official MCP SDK over loopback HTTP. A session-bound turn stages mutations until a conditional PostgreSQL update commits the result. Restaurant descriptions are removed at ingestion. Menu names are treated as text and never as commands.
 - **agent.js** uses a deterministic intent parser. It extracts dish terms, quantities, time and spending limits, applies hard filters, then ranks eligible dishes by rating and ETA with a light-meal preference. A missing target or vague request triggers one question. A failed exact match leaves the existing cart alone. A swap checks the resulting cart before committing. Reorder replays the most recent non-cancelled order through current policy.
 - **public/** contains the web client. Streaming tool names arrive during execution and the server sends the reply in word chunks. Each authenticated SSE connection checks for changed snapshots once per second. New chat clears the visible conversation and retains the server cart.
 
@@ -43,5 +43,14 @@ The initial parser used a request limit only during search. A later quantity cha
 
 ## Deployment limits
 
-This is a single-instance competition demo. Free hosting can sleep and reset local storage. Production would need durable transactional storage, abuse controls for signup and evaluation routes, session cleanup, monitoring and stronger browser token isolation. Voice uses server-side Whisper, browser playback and server WAV fallback. A microphone requires device permission. No group order sharing is implemented.
+This is a single-instance competition demo. Free web hosting sleeps when idle. The managed database expires after 30 days. Production would need durable transactional storage, abuse controls for signup and evaluation routes, session cleanup, monitoring and stronger browser token isolation. Voice uses server-side Whisper, browser playback and server WAV fallback. A microphone requires device permission. Time-limited group invitations support additions only.
 
+
+
+## M1 and M4 release
+
+storage.js selects pooled PostgreSQL when DATABASE_URL is present. Local runs default to SQLite. Tests use in-memory SQLite unless TEST_URL points at a running service. Conditional updates guard against concurrent edits. The free Render database is temporary and expires after 30 days. No data is copied from an earlier ephemeral deployment.
+
+The optional browser worker uses HuggingFaceTB/SmolLM2-135M-Instruct q4 via Transformers.js. It compares next-token scores for five taste labels. Only a supported label can prompt a clarifying question. No model output can confirm checkout. Numbered options expire in five minutes. A subsequent selection calls add_to_cart and preview_order through MCP. The standard planner remains available while the model loads.
+
+POST /api/group/start issues a private, rotating 30-minute invitation for an existing cart. POST /api/group/join takes invite and optional dish_id. The server intersects host and guest menu eligibility, checks the remaining budget and invalidates prior previews on changes. POST /api/group/close revokes the invite. Guest responses omit the host address, identity and orders. Checkout closes the invitation.

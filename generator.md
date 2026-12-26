@@ -23,7 +23,7 @@ Use Node 24.18.1 with the checked-in npm lockfile. The first model preparation n
 | --- | --- | --- |
 | data/restaurants.json, data/dishes.json | Node module load | In-memory catalogue of 120 restaurants and 3,000 dishes |
 | Xenova/whisper-tiny.en | prepare.js | Cached quantized encoder, decoder, tokenizer and 10-second preprocessor |
-| Account requests | server.js | SQLite user and session rows, random bearer token |
+| Account requests | server.js | PostgreSQL user and session rows, random bearer token |
 | Spoken text fixture | voice-test.js and /api/speak | Synthetic WAV, converted to 16 kHz mono PCM in memory |
 | data/intents.json | check.js eval | Per-task PASS/MISS lines and aggregate console metrics |
 | Committed files | git archive | Source ZIP without database, model cache or dependencies |
@@ -63,10 +63,19 @@ These commands generate fresh demo accounts and simulated orders. The voice test
 
 ## Release checks
 
-Match the GitHub commit against Render’s live commit. For blueprint changes, sync the blueprint and check the build command. A healthy home page alone cannot establish that voice works. Run the remote checks after the release. A 400 Unknown tool on the speech endpoint indicates an older build. A 429 means another clip is being processed. For 503, inspect model preparation and runtime memory. Never commit a real token, recording or SQLite database.
+Match the GitHub commit against Render’s live commit. For blueprint changes, sync the blueprint and check the build command. A healthy home page alone cannot establish that voice works. Run the remote checks after the release. A 400 Unknown tool on the speech endpoint indicates an older build. A 429 means another clip is being processed. For 503, inspect model preparation and runtime memory. Never commit a real token, recording or PostgreSQL database.
 
 Create a source-only archive with git archive --format=zip --output=Twiggy-Genie.zip HEAD. See [HLD](HLD.md), [LLD](LLD.md) and [README](README.md) for diagrams, contracts and measured results.
 
 ## Simulated browser controls
 
 Run node --expose-gc --max-old-space-size=128 voice-ui-test.js after preparing the model. It substitutes device and DOM interfaces and exercises the real voice module, sample conversion, HTTP transcription and review path. It does not test physical hardware or audible playback. A [synthetic sample](voice-check.wav) is included for an independent browser upload check.
+
+
+## M1 and M4 release
+
+storage.js selects pooled PostgreSQL when DATABASE_URL is present. Local runs default to SQLite. Tests use in-memory SQLite unless TEST_URL points at a running service. Conditional updates guard against concurrent edits. The free Render database is temporary and expires after 30 days. No data is copied from an earlier ephemeral deployment.
+
+The optional browser worker uses HuggingFaceTB/SmolLM2-135M-Instruct q4 via Transformers.js. It compares next-token scores for five taste labels. Only a supported label can prompt a clarifying question. No model output can confirm checkout. Numbered options expire in five minutes. A subsequent selection calls add_to_cart and preview_order through MCP. The standard planner remains available while the model loads.
+
+POST /api/group/start issues a private, rotating 30-minute invitation for an existing cart. POST /api/group/join takes invite and optional dish_id. The server intersects host and guest menu eligibility, checks the remaining budget and invalidates prior previews on changes. POST /api/group/close revokes the invite. Guest responses omit the host address, identity and orders. Checkout closes the invitation.
