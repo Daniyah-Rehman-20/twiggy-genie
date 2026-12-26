@@ -1,0 +1,74 @@
+# Twiggy Genie
+
+[Open Genie](https://twiggy-genie-dr20.onrender.com) · [Architecture and walkthrough](ARCHITECTURE.md) · [Dataset notes](data/README.md)
+
+Order simulated meals from 120 restaurants in six cities. The web agent and authenticated MCP clients share the same eight commerce tools and the same 3,000 dishes. No payment, physical delivery or model key is involved.
+
+## Try it
+
+Start with a Bengaluru vegetarian guest. Edit the city, address, coordinates, allergies and budget under Food preferences. Sign in → Create a new account creates a separate profile. Guest carts don't migrate. Use demo details only. The free Render instance may take time to wake up and local SQLite state can disappear on restarts or redeploys.
+
+- Try “something spicy under 300”, “make it two”, then “yes”. If a change exceeds the meal limit, the old cart remains. Type “clear cart” to reset.
+- Try “spicy paneer” followed by “swap the paneer for something less spicy”. Read the preview before confirming. “No” stops checkout and leaves your cart intact.
+- Try “my usual” after an order. “Track order” and “cancel order” refer to the latest order. Cancellation closes after 30 seconds.
+- For the double confirmation demo set the profile limit to ₹5,000, request “masala dosa”, then “make it ten”. Check the amount. Orders above ₹2,000 require two separate yes messages.
+- Speech input fills the composer on compatible browsers. Review and send it. Sound on reads replies aloud. Limited Hinglish includes “teekha khana 300 ke andar” and “haan”. Meal suggestions change with India time.
+
+## Run locally
+
+Install Node.js 24.18.1 or compatible Node 24 with node:sqlite.
+
+~~~sh
+npm ci
+npm start
+# http://127.0.0.1:3000
+npm test
+npm run eval
+~~~
+
+Use PORT, HOST and DB to override the port, bind address and SQLite path. The included render.yaml provisions a free Node service. Use one process with this storage adapter. Keep the database outside public/. Use a durable database before relying on account history.
+
+## Connect an MCP client
+
+Create a fresh isolated test user. Run this in PowerShell.
+
+~~~powershell
+$base = 'https://twiggy-genie-dr20.onrender.com'
+$session = Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType 'application/json' -Body '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+$session.token
+~~~
+
+Use the returned token privately. In MCP Inspector choose Streamable HTTP, URL **https://twiggy-genie-dr20.onrender.com/mcp**, and header **Authorization** with value **Bearer YOUR_TOKEN**. Use the Inspector proxy for cross-origin requests. Tokens expire after 24 hours. Supported diets are veg, jain, eggetarian and nonveg. The endpoint returns a JSON object with one token field. The official SDK client in [check.js](check.js) demonstrates the complete protocol flow.
+
+| Tool | Example arguments |
+| --- | --- |
+| search_restaurants | {"cuisine":"South Indian","veg":true,"min_rating":4,"max_price":400,"max_eta":50} |
+| get_menu | {"restaurant_id":"R001"} |
+| add_to_cart | {"dish_id":"D0001","quantity":1} |
+| view_cart | {} |
+| preview_order | {} |
+| place_order | {"confirmation_id":"copy from preview_order after user approval"} |
+| track_order | {"order_id":"copy from place_order"} |
+| cancel_order | {"order_id":"copy from place_order"} |
+
+Search and menu also accept query, diet, exclude_allergens, min_spice and max_spice. Results are profile filtered. Set mode to "set" for absolute quantity, zero to remove, or supply replace_dish_id for a swap. Show the exact preview and ask for consent. For totals above ₹2,000 ask again and pass extra_confirmed=true only after that second approval. External clients must collect consent themselves. An API flag cannot prove a person spoke.
+
+REST clients can POST the same payloads to /api/TOOL_NAME with that bearer header. POST /api/signup takes the profile plus email and password (8–128 characters). POST /api/login takes email and password. PUT /api/profile replaces the profile. GET /api/state reads the current snapshot. POST /api/chat accepts {"text":"light lunch"} and streams SSE. GET /api/events streams profile, cart and order changes. POST /api/logout revokes the session.
+
+## Evaluation
+
+Measured locally on Node 24.18.1 with npm run eval against all 40 original prompts. Each case gets a fresh HTTP user. The script reads the streamed result, checks the cart and, where required and available, sends a separate yes and checks creation.
+
+| Metric | Result |
+| --- | ---: |
+| Task success | 35/40 (87.5%) |
+| Detected constraint violations | 0 |
+| Mean tool calls per case | 2.925 |
+| Mean local latency per case | 15.91 ms |
+| Model API cost | $0 |
+
+Timing excludes account creation and simulated typing delays. Hosting and local compute are excluded from model cost. This is a deterministic language parser with catalogue ranking. It handles a limited vocabulary and can miss free-form requests. The checks cover diet, tagged allergens, price, premature checkout and the first prompt's spice and ETA. They are programmatic proxies for the supplied expectations. Prompt 6 names a missing restaurant, so the separate R007 test checks an actual injected description.
+
+**Misses** — #5 requests ten portions on a ₹400 profile. No qualifying meal exists, so it never reaches the double-confirmation step. #15 and #29 have no open matching chicken biryani in Delhi and Pune. #20 and #34 lack an open dessert kitchen in Mumbai and Hyderabad. These are counted as misses even though Genie safely declines. The script counts refusal as success only for explicit refusal/alternative checks or the missing restaurant injection case.
+
+Run npm test for SDK discovery, user isolation, auth, closed shops, injection, allergens, diet, budget, quantity edits, swaps, stale/expired/replayed confirmations, high totals and cancellation. To target a deployed test instance, set TEST_URL to its HTTPS origin without a trailing slash. This creates demo accounts and simulated orders. Expiry and time progression unit checks still run locally.
